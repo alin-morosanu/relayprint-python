@@ -12,12 +12,13 @@ jobs:
         python: ["3.9", "3.10", "3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      # uv still provides Python versions the runner image no longer ships (3.9).
+      - uses: astral-sh/setup-uv@v6
         with:
           python-version: ${{ matrix.python }}
-      - run: pip install -e ".[test]"
+      - run: uv pip install -e ".[test]"
       # Integration tests need relay-print-server and are skipped here; run them locally (see README).
-      - run: pytest -q
+      - run: uv run --no-sync pytest -q
   build:
     runs-on: ubuntu-latest
     steps:
