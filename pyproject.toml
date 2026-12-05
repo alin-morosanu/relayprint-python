@@ -1,0 +1,44 @@
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
+[project]
+name = "relayprint"
+version = "0.1.0"
+description = "Python client for the Relay Print API: send print jobs to printers on remote computers."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.9"
+authors = [{ name = "Lola's Web Dev" }]
+keywords = ["printing", "print", "remote printing", "pdf", "relay print", "api client"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Printing",
+    "Typing :: Typed",
+]
+dependencies = ["httpx>=0.25,<1"]
+
+[project.optional-dependencies]
+test = ["pytest>=8", "pytest-asyncio>=0.23"]
+
+[project.urls]
+Homepage = "https://relayprint.lolaswebdev.co.uk"
+Documentation = "https://relayprint.lolaswebdev.co.uk/docs"
+Source = "https://github.com/alin-morosanu/relayprint-python"
+Issues = "https://github.com/alin-morosanu/relayprint-python/issues"
+
+[project.scripts]
+relayprint = "relayprint.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/relayprint"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
