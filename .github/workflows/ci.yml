@@ -14,11 +14,9 @@ jobs:
       - uses: actions/checkout@v4
       # uv still provides Python versions the runner image no longer ships (3.9).
       - uses: astral-sh/setup-uv@v6
-        with:
-          python-version: ${{ matrix.python }}
-      - run: uv pip install -e ".[test]"
+      - run: uv venv --python ${{ matrix.python }} .venv && uv pip install -e ".[test]"
       # Integration tests need relay-print-server and are skipped here; run them locally (see README).
-      - run: uv run --no-sync pytest -q
+      - run: .venv/bin/python -m pytest -q
   build:
     runs-on: ubuntu-latest
     steps:
