@@ -16,13 +16,16 @@ from ._base import (
     ComputerRef,
     JobRef,
     PrintJobsBase,
+    EVENTS_TIMEOUT,
+    _events_params,
     _identity,
     _list,
+    _SseParser,
     _one,
     _seg,
     select_printer,
 )
-from .models import Download, JobState, LoginResult, Printer, PrintJob, ServerInfo, WhoAmI
+from .models import Download, JobState, LoginResult, Printer, PrintJob, ServerInfo, WebhookEvent, WhoAmI
 
 __all__ = ["RelayPrint"]
 
@@ -163,6 +166,52 @@ class RelayPrint(BaseClient):
             target = target / n
         target.write_bytes(data)
         return target
+
+    # ----- live updates -----
+
+    def events(self, *, computer: Optional[ComputerRef] = None, all_accounts: bool = False,
+               reconnect: bool = True) -> Iterator[WebhookEvent]:
+        """Live updates: yield each :class:`WebhookEvent` the server pushes, as it happens.
+
+        Covers print job states (``printjob.state``), computers connecting, disconnecting, signing
+        in or being removed, and printer lists changing. A ``ready`` event arrives every time the
+        stream (re)connects; reload whatever you show then, as events may have been missed while
+        disconnected. With ``reconnect=True`` (the default) dropped connections are retried
+        forever; authentication errors are raised.
+
+        ``computer``: also keep that computer marked as connected while listening (for agents).
+        ``all_accounts``: administrators hear about every account.
+
+        >>> for ev in rp.events():
+        ...     if ev.event == "printjob.state":
+        ...         print(ev.print_job_id, ev.state)
+        """
+        params = _events_params(computer, all_accounts)
+        attempt = 0
+        while True:
+            try:
+                headers = dict(self._headers(), Accept="text/event-stream")
+                with self._http.stream("GET", self._url("events"), headers=headers, params=params, timeout=EVENTS_TIMEOUT) as r:
+                    if r.status_code >= 400:
+                        r.read()
+                        self._check(r, "GET", "events")
+                    parser = _SseParser()
+                    for line in r.iter_lines():
+                        ev = parser.feed(line)
+                        if ev is not None:
+                            attempt = 0
+                            yield ev
+            except (httpx.TransportError, httpx.TimeoutException) as e:
+                if not reconnect:
+                    raise errors.ConnectionError(f"Live updates from {self.base_url} stopped: {e}") from e
+            except errors.APIError as e:
+                if not reconnect or e.status_code < 500:
+                    raise
+            else:
+                if not reconnect:
+                    return
+            time.sleep(min(30.0, 1.0 * 2 ** attempt))
+            attempt = min(attempt + 1, 5)
 
     # ----- signing in -----
 

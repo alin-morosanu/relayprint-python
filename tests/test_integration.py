@@ -229,3 +229,40 @@ async def test_async_flow(user, agent_setup):
         assert (await rp.printjobs.wait(job_id, timeout=5, poll_interval=0.1)).succeeded
         ids = [j.id async for j in rp.printjobs.iterate(limit=2)]
         assert len(ids) == 2
+
+
+def test_live_events(user, agent_setup):
+    import threading
+
+    comp, printers = agent_setup
+    seen, ready = [], threading.Event()
+
+    def listen():
+        with RelayPrint(user.api_key, base_url=user.base_url) as rp:
+            for ev in rp.events(computer=comp):
+                seen.append(ev)
+                ready.set()
+                if ev.event == "printjob.state" and ev.state == "done":
+                    return
+
+    t = threading.Thread(target=listen, daemon=True)
+    t.start()
+    assert ready.wait(5) and seen[0].event == "ready"
+    job_id = user.printjobs.print_pdf(printers["Laser"], PDF, title="live")
+    user.agent.take_jobs(comp)
+    user.agent.update_job_state(job_id, "done")
+    t.join(5)
+    states = [e.state for e in seen if e.event == "printjob.state" and e.print_job_id == job_id]
+    assert states == ["new", "sent_to_client", "done"]
+    assert all(e.account_id == user.whoami().account.id for e in seen[1:])
+
+
+async def test_async_live_events(user, agent_setup):
+    comp, printers = agent_setup
+    async with AsyncRelayPrint(user.api_key, base_url=user.base_url) as rp:
+        stream = rp.events()
+        assert (await stream.__anext__()).event == "ready"
+        job_id = await rp.printjobs.print_pdf(printers["Laser"], PDF)
+        ev = await stream.__anext__()
+        assert (ev.event, ev.print_job_id, ev.state) == ("printjob.state", job_id, "new")
+        await stream.aclose()

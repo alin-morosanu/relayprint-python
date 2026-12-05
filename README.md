@@ -178,6 +178,20 @@ def relayprint_hook():
     return "", 204
 ```
 
+## Live updates
+
+Or keep one connection open and get every change as it happens (Server-Sent Events). No public URL is needed:
+
+```python
+for ev in rp.events():                  # reconnects by itself; a "ready" event follows every (re)connect
+    if ev.event == "printjob.state":
+        print(ev.print_job_id, ev.state)
+    elif ev.event in ("computer.connected", "computer.disconnected"):
+        print(ev.computer_id, ev.state)
+```
+
+`async for ev in arp.events():` works the same with `AsyncRelayPrint`. Other events are `computer.updated`, `computer.deleted` and `printers.updated`. Print agents pass `computer=` to stay marked as connected while listening, and administrators can pass `all_accounts=True`.
+
 ## Your account and API keys
 
 ```python

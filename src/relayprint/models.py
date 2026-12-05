@@ -206,12 +206,20 @@ class Webhook(Model):
 
 @dataclass(frozen=True)
 class WebhookEvent(Model):
-    """One event in a webhook delivery (the server posts a JSON list of these)."""
+    """Something that happened: one event in a webhook delivery (the server posts a JSON list of
+    these), or one message from the live-update stream (:meth:`RelayPrint.events`)."""
+
+    _renames = {"accountId": "account_id"}
 
     event: str = ""
-    """``"printjob.state"``, ``"computer.connected"``, ``"computer.disconnected"`` or ``"test"``."""
+    """Webhooks: ``"printjob.state"``, ``"computer.connected"``, ``"computer.disconnected"`` or
+    ``"test"``. The live stream adds ``"ready"`` (sent each time the stream (re)connects: reload
+    anything you show, as events may have been missed), ``"computer.updated"``,
+    ``"computer.deleted"`` and ``"printers.updated"``."""
     time: int = 0
     data: Dict[str, Any] = field(default_factory=dict)
+    account_id: int = 0
+    """The account it happened in (live stream only)."""
 
     @property
     def time_at(self) -> Optional[datetime]:

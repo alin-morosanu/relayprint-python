@@ -163,3 +163,27 @@ async def test_async_print():
         p = await rp.find_printer("p")
         assert p.id == 3 and p.can_print
         assert await rp.printjobs.print_pdf(p, PDF) == 11
+
+
+def test_events_stream_parsing():
+    body = (b"retry: 3000\nevent: ready\ndata: {\"accountId\":4}\n\n: keep-alive\n\n"
+            b"event: printjob.state\ndata: {\"event\":\"printjob.state\",\"accountId\":4,\"time\":5,\"data\":{\"printJobId\":9,\"state\":\"done\"}}\n\n")
+
+    def handler(req):
+        assert req.url.path == "/events" and req.url.params.get("computer") == "7"
+        return httpx.Response(200, content=body, headers={"Content-Type": "text/event-stream"})
+
+    with RelayPrint("rp_x", base_url="https://print.example", http_client=httpx.Client(transport=httpx.MockTransport(handler))) as rp:
+        evs = list(rp.events(computer=7, reconnect=False))
+    assert [e.event for e in evs] == ["ready", "printjob.state"]
+    assert evs[0].data == {"accountId": 4}
+    assert (evs[1].print_job_id, evs[1].state, evs[1].account_id, evs[1].time) == (9, "done", 4, 5)
+
+
+def test_events_auth_error_is_raised():
+    def handler(req):
+        return httpx.Response(401, json={"error": "Unknown API key"})
+
+    with RelayPrint("rp_bad", base_url="https://print.example", http_client=httpx.Client(transport=httpx.MockTransport(handler))) as rp:
+        with pytest.raises(relayprint.AuthenticationError):
+            next(rp.events())

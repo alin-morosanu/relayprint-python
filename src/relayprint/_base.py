@@ -89,6 +89,60 @@ def read_document(document: Document) -> bytes:
     raise TypeError(f"Expected bytes, a path or a binary file, got {type(document).__name__}")
 
 
+def _sse_message(event: str, data: str) -> Optional["WebhookEvent"]:
+    """Turn one Server-Sent Events message into an event (None for keep-alives)."""
+    import json as _json
+
+    from .models import WebhookEvent
+
+    if not event and not data:
+        return None
+    try:
+        payload = _json.loads(data) if data else {}
+    except ValueError:
+        payload = {}
+    if event == "ready" or not isinstance(payload, dict) or "event" not in payload:
+        return WebhookEvent.from_dict({"event": event or "message", "time": 0, "data": payload if isinstance(payload, dict) else {}})
+    return WebhookEvent.from_dict(payload)
+
+
+class _SseParser:
+    """Feeds lines of a ``text/event-stream`` and returns complete messages."""
+
+    def __init__(self) -> None:
+        self.event = ""
+        self.data: List[str] = []
+
+    def feed(self, line: str) -> Optional["WebhookEvent"]:
+        line = line.rstrip("\r")
+        if line == "":
+            msg = _sse_message(self.event, "\n".join(self.data))
+            self.event, self.data = "", []
+            return msg
+        if line.startswith(":"):
+            return None
+        name, _, value = line.partition(":")
+        value = value[1:] if value.startswith(" ") else value
+        if name == "event":
+            self.event = value
+        elif name == "data":
+            self.data.append(value)
+        return None
+
+
+def _events_params(computer: Any, all_accounts: bool) -> Dict[str, str]:
+    params: Dict[str, str] = {}
+    if computer is not None:
+        params["computer"] = str(_id(computer, "computer"))
+    if all_accounts:
+        params["all"] = "1"
+    return params
+
+
+# The server sends a keep-alive every 10 seconds; silence longer than this means a dead connection.
+EVENTS_TIMEOUT = httpx.Timeout(10.0, read=35.0)
+
+
 def _list(cls: Any) -> Callable[[Any], List[Any]]:
     return lambda data: [cls.from_dict(x) for x in (data or [])]
 
